@@ -4,6 +4,7 @@
   python -m invoice_extractor samples/pdf --out output                    # APIなし（簡易版）
   python -m invoice_extractor samples/pdf --out output --provider anthropic
   python -m invoice_extractor samples/pdf --out output --provider openai
+  python -m invoice_extractor samples/pdf --out output --provider gemini     # 無料枠あり
 """
 
 from __future__ import annotations
@@ -35,8 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="請求書PDFから4項目を取り出し、CSVに分けて出力します")
     p.add_argument("input_dir", type=Path, help="PDFを入れたフォルダ")
     p.add_argument("--out", type=Path, default=Path("output"), help="出力先フォルダ（既定: output）")
-    p.add_argument("--provider", choices=["none", "anthropic", "openai"], default="none",
-                   help="none=APIを使わない簡易版 / anthropic=Claude / openai=OpenAI")
+    p.add_argument("--provider", choices=["none", "anthropic", "openai", "gemini"], default="none",
+                   help="none=APIを使わない簡易版 / anthropic=Claude / openai=OpenAI / gemini=Gemini")
     p.add_argument("--model", default=None, help="モデル名（省略時は INVOICE_LLM_MODEL か既定値）")
     args = p.parse_args(argv)
 

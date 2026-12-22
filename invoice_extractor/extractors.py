@@ -1,6 +1,6 @@
 """請求書のテキストから4項目を取り出す部分。
 
-- LLMExtractor : Claude または OpenAI の API を使う（本番用）
+- LLMExtractor : Claude・OpenAI・Gemini の API を使う（本番用）
 - RegexExtractor: APIを使わない簡易版（動作確認・デモ用。決まった書式の請求書だけ読める）
 
 どちらも同じ形の結果（Extraction）を返すので、後ろの確認・CSV出力は共通で使えます。
@@ -45,29 +45,35 @@ SYSTEM_PROMPT = """あなたは請求書の転記担当です。渡された請�
 
 
 class LLMExtractor:
-    """Claude（anthropic）または OpenAI の API で4項目を取り出す。
+    """Claude（anthropic）・OpenAI・Gemini の API で4項目を取り出す。
 
     APIキーはコードに書かず、環境変数で渡す：
-      ANTHROPIC_API_KEY または OPENAI_API_KEY
+      ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY
     モデル名は INVOICE_LLM_MODEL で変更できる。
     """
 
-    DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "openai": "gpt-4.1-mini"}
+    DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "openai": "gpt-4.1-mini",
+                      "gemini": "gemini-2.5-flash"}
+    KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
+                 "gemini": "GEMINI_API_KEY"}
 
     def __init__(self, provider: str, model: str | None = None):
         if provider not in self.DEFAULT_MODELS:
-            raise ValueError(f"provider は anthropic か openai です: {provider}")
+            raise ValueError(f"provider は anthropic・openai・gemini のどれかです: {provider}")
         self.provider = provider
         self.model = model or os.environ.get("INVOICE_LLM_MODEL") or self.DEFAULT_MODELS[provider]
-        key_name = "ANTHROPIC_API_KEY" if provider == "anthropic" else "OPENAI_API_KEY"
+        key_name = self.KEY_NAMES[provider]
         if not os.environ.get(key_name):
             raise RuntimeError(f"環境変数 {key_name} が設定されていません（.env.example を参照）")
         if provider == "anthropic":
             import anthropic
             self._client = anthropic.Anthropic()
-        else:
+        elif provider == "openai":
             import openai
             self._client = openai.OpenAI()
+        else:
+            from google import genai
+            self._client = genai.Client(api_key=os.environ[key_name])
 
     def extract(self, text: str) -> Extraction:
         if self.provider == "anthropic":
@@ -80,6 +86,21 @@ class LLMExtractor:
             )
             content = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
             usage_in, usage_out = resp.usage.input_tokens, resp.usage.output_tokens
+        elif self.provider == "gemini":
+            from google.genai import types
+            resp = self._client.models.generate_content(
+                model=self.model,
+                contents=text,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    temperature=0,
+                    response_mime_type="application/json",
+                ),
+            )
+            content = resp.text or ""
+            meta = resp.usage_metadata
+            usage_in = (meta.prompt_token_count or 0) if meta else 0
+            usage_out = (meta.candidates_token_count or 0) if meta else 0
         else:
             resp = self._client.chat.completions.create(
                 model=self.model,
