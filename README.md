@@ -7,7 +7,7 @@
 
 ## できること
 
-- PDFからテキストを取り出し、生成AI（Claude または OpenAI）で4項目を読み取る
+- PDFからテキストを取り出し、生成AI（Claude・OpenAI・Gemini のどれか）で4項目を読み取る
 - AIの結果をそのまま信じず、プログラム側で機械的にチェックする
   - 金額が空欄のものは **0にせず**「確認」に回す
   - 取り出した金額・請求番号が **本当にPDFの本文に書いてあるか** を照らし合わせる（AIの書き間違い対策）
@@ -34,7 +34,14 @@ python -m invoice_extractor samples/pdf --out output
 cp .env.example .env
 python -m invoice_extractor samples/pdf --out output --provider anthropic   # Claude
 python -m invoice_extractor samples/pdf --out output --provider openai      # OpenAI
+python -m invoice_extractor samples/pdf --out output --provider gemini      # Gemini
 ```
+
+### 無料で試すなら（Gemini）
+
+Google AI Studio（https://aistudio.google.com/ ）で Gemini の APIキーを作り、`.env` の `GEMINI_API_KEY=` に入れてください。
+無料枠の条件（回数の上限や、送った内容の扱い）は Google の規約で確認してください。
+**無料枠では、送った内容がサービス改善に使われる場合があります。本物の請求書ではなく、同梱の架空の請求書で試してください。**
 
 モデルは `--model` か、`.env` の `INVOICE_LLM_MODEL` で変えられます。
 API を使ったときは、`summary.txt` に入力・出力のトークン数を書き出すので、
@@ -79,7 +86,7 @@ ok.csv を読み直した合計：143,000円（一致）
 ## しくみ
 
 ```
-PDF ──(pypdf)──> テキスト ──(Claude / OpenAI)──> 4項目のJSON
+PDF ──(pypdf)──> テキスト ──(Claude / OpenAI / Gemini)──> 4項目のJSON
                                      │
                      プログラムでチェック（空欄・本文との照合・重複・日付と金額の形式）
                                      │
@@ -89,7 +96,7 @@ PDF ──(pypdf)──> テキスト ──(Claude / OpenAI)──> 4項目のJ
 | ファイル | 役割 |
 |---|---|
 | `invoice_extractor/pdf_text.py` | PDFからテキストを取り出す |
-| `invoice_extractor/extractors.py` | 生成AIで4項目を取り出す（APIなしの簡易版も） |
+| `invoice_extractor/extractors.py` | 生成AI（Claude・OpenAI・Gemini）で4項目を取り出す（APIなしの簡易版も） |
 | `invoice_extractor/normalize.py` | 全角・和暦・法人格などの表記ゆれをそろえる |
 | `invoice_extractor/review.py` | ok と確認に分けるルール |
 | `invoice_extractor/writer.py` | CSVと検算結果の書き出し |
