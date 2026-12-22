@@ -118,3 +118,37 @@ def test_end_to_end_samples(tmp_path):
     assert len(ok) == 3  # 見出し＋2件
     assert "金額が空欄" in review and "重複" in review
     assert "143,000円" in (tmp_path / "summary.txt").read_text(encoding="utf-8")
+
+
+def test_gemini_extractor_with_fake_client(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy")
+    extractor = LLMExtractor("gemini", model="test-gemini")
+
+    class FakeModels:
+        def generate_content(self, **kwargs):
+            assert kwargs["model"] == "test-gemini"
+            assert kwargs["config"].response_mime_type == "application/json"
+            body = '{"vendor": "ことり文具株式会社", "invoice_no": "INV-1", "invoice_date": "2026/12/01", "total": "¥33,000"}'
+            return SimpleNamespace(text=body, usage_metadata=SimpleNamespace(
+                prompt_token_count=150, candidates_token_count=40))
+
+    extractor._client = SimpleNamespace(models=FakeModels())
+    result = extractor.extract(TEXT)
+    assert result.total == "¥33,000" and result.output_tokens == 40
+    [row] = build_rows([("a.pdf", TEXT, result)])
+    assert row.status == "ok"
+
+
+def test_openai_extractor_with_fake_client(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    extractor = LLMExtractor("openai", model="test-openai")
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            body = '{"vendor": "ことり文具株式会社", "invoice_no": "INV-1", "invoice_date": "2026/12/01", "total": "0"}'
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=body))],
+                                   usage=SimpleNamespace(prompt_tokens=100, completion_tokens=20))
+
+    extractor._client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+    [row] = build_rows([("a.pdf", TEXT, extractor.extract(TEXT))])
+    assert row.status == "review"  # AIが空欄を0と返しても確認へ回る
